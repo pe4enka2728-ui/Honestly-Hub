@@ -8,14 +8,14 @@ internal sealed class AccountsPage : Panel
         BackColor = Astra.Background;
         var page = new AstraCanvas { Dock = DockStyle.Fill, BackColor = Astra.Background };
         var title = Astra.Label("Аккаунты", 24, style: FontStyle.Bold);
-        var hint = Astra.Label("Вход в браузере. Скопируйте адрес и откройте его на этом устройстве.", 10, Astra.Muted);
+        var hint = Astra.Label("Codex открывается отдельно, без прав администратора.", 10, Astra.Muted);
         hint.Location = new Point(0, 49);
         page.Controls.Add(title);
         page.Controls.Add(hint);
         var sites = new[] {
             ("Epic Games", "https://www.epicgames.com/id/login"),
             ("Roblox", "https://www.roblox.com/login"),
-            ("Codex", "https://chatgpt.com/codex")
+            ("Codex", "Запустите HonestlyCodex.exe для входа и лимитов")
         };
         int y = 92;
         foreach (var (name, url) in sites)
@@ -28,13 +28,34 @@ internal sealed class AccountsPage : Panel
             var copy = new AstraButton { Text = "Копировать", AccessibleName = "Копировать адрес " + name,
                 Kind = ButtonKind.Tinted, Size = new Size(140, 38), Location = new Point(380, 31),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right };
-            copy.Click += (_, _) =>
+            if (name == "Codex")
+            {
+                copy.Text = "К файлу";
+                copy.AccessibleName = "Показать HonestlyCodex.exe";
+                copy.Click += async (_, _) =>
+                {
+                    try
+                    {
+                        var folder = await Windows.Storage.StorageFolder.GetFolderFromPathAsync(AppContext.BaseDirectory);
+                        var file = await folder.GetFileAsync("HonestlyCodex.exe");
+                        var options = new Windows.System.FolderLauncherOptions();
+                        options.ItemsToSelect.Add(file);
+                        if (!await Windows.System.Launcher.LaunchFolderAsync(folder, options))
+                            throw new IOException();
+                    }
+                    catch (Exception)
+                    {
+                        MessageBox.Show(this, "Запустите App\\HonestlyCodex.exe без прав администратора.", "Codex");
+                    }
+                };
+            }
+            else copy.Click += (_, _) =>
             {
                 try
                 {
                     Clipboard.SetText(url);
                     foreach (var button in page.Controls.OfType<AstraPanel>().SelectMany(c => c.Controls.OfType<AstraButton>()))
-                        button.Text = button == copy ? "Скопировано" : "Копировать";
+                        if (button.AccessibleName != "Показать HonestlyCodex.exe") button.Text = button == copy ? "Скопировано" : "Копировать";
                 }
                 catch (System.Runtime.InteropServices.ExternalException) { copy.Text = "Повторить"; }
             };

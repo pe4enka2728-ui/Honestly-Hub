@@ -12,8 +12,8 @@ $arch=if($env:PROCESSOR_ARCHITEW6432){$env:PROCESSOR_ARCHITEW6432}else{$env:PROC
 $build=[int](Get-ItemPropertyValue 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' CurrentBuildNumber)
 Report-Component ($arch -eq 'AMD64' -and $build -ge 17763) "Windows x64 build >= 17763 (found $arch, $build)"
 $exe=Join-Path $Root 'App\HonestlyTUN.exe'
-Report-Component ((Test-Path -LiteralPath $exe) -and (Get-Item -LiteralPath $exe).VersionInfo.FileVersion -eq '2.8.5.0') 'Honestly TUN 2.8.5'
-$files=@('HonestlyTUN.dll','HonestlyTUN.runtimeconfig.json','HonestlyTUN.deps.json','NAudio.Core.dll','NAudio.Wasapi.dll','Microsoft.Windows.SDK.NET.dll','WinRT.Runtime.dll','Media\intro.frames.zip','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll')
+Report-Component ((Test-Path -LiteralPath $exe) -and (Get-Item -LiteralPath $exe).VersionInfo.FileVersion -eq '2.8.6.0') 'Honestly TUN 2.8.6'
+$files=@('HonestlyCodex.exe','HonestlyCodex.dll','HonestlyCodex.runtimeconfig.json','HonestlyCodex.deps.json','HonestlyTUN.dll','HonestlyTUN.runtimeconfig.json','HonestlyTUN.deps.json','NAudio.Core.dll','NAudio.Wasapi.dll','Microsoft.Windows.SDK.NET.dll','WinRT.Runtime.dll','Media\intro.frames.zip','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll')
 foreach($f in $files){Report-Component (Test-Path -LiteralPath (Join-Path $Root "App\$f") -PathType Leaf) $f}
 $programs=if($env:ProgramW6432){$env:ProgramW6432}else{$env:ProgramFiles}
 if(!(Test-Path -LiteralPath (Join-Path $Root 'App\coreclr.dll'))){
