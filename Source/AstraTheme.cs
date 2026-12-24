@@ -6,19 +6,22 @@ namespace VpnZapretSwitch;
 
 internal static class Astra
 {
-    public static readonly Color Background = Color.FromArgb(17, 18, 23);
-    public static readonly Color Sidebar = Color.FromArgb(22, 23, 29);
-    public static readonly Color Surface = Color.FromArgb(28, 29, 37);
-    public static readonly Color ActiveSurface = Color.FromArgb(28, 43, 39);
-    public static readonly Color Input = Color.FromArgb(34, 35, 44);
-    public static readonly Color Border = Color.FromArgb(48, 49, 61);
-    public static readonly Color Text = Color.FromArgb(241, 241, 246);
-    public static readonly Color Muted = Color.FromArgb(160, 162, 179);
-    public static readonly Color Accent = Color.FromArgb(197, 182, 255);
-    public static readonly Color AccentTint = Color.FromArgb(43, 38, 61);
+    public static Color Background => AstraThemes.Current.Background;
+    public static Color Sidebar => AstraThemes.Current.Sidebar;
+    public static Color Surface => AstraThemes.Current.Surface;
+    public static Color ActiveSurface => AstraThemes.Current.ActiveSurface;
+    public static Color Input => AstraThemes.Current.Input;
+    public static Color Border => AstraThemes.Current.Border;
+    public static Color Text => AstraThemes.Current.Text;
+    public static Color Muted => AstraThemes.Current.Muted;
+    public static Color Accent => AstraThemes.Current.Accent;
+    public static Color AccentTint => AstraThemes.Current.AccentTint;
     public static readonly Color Green = Color.FromArgb(133, 217, 177);
     public static readonly Color Amber = Color.FromArgb(245, 198, 129);
     public static readonly Color Red = Color.FromArgb(245, 157, 169);
+
+    public static Color Mix(Color a, Color b, double amount) => Color.FromArgb(
+        (int)Math.Round(a.R + (b.R-a.R)*amount), (int)Math.Round(a.G + (b.G-a.G)*amount), (int)Math.Round(a.B + (b.B-a.B)*amount));
 
     public static GraphicsPath Round(RectangleF bounds, float radius)
     {
@@ -58,9 +61,35 @@ internal sealed class AstraFlowPanel : FlowLayoutPanel
 {
     public AstraFlowPanel() { DoubleBuffered = true; SetStyle(ControlStyles.ResizeRedraw, true); }
 }
-internal sealed class AstraCanvas : Panel
+internal class AstraCanvas : Panel
 {
     public AstraCanvas() { DoubleBuffered = true; SetStyle(ControlStyles.ResizeRedraw, true); }
+}
+
+internal sealed class AstraCheckBox : CheckBox
+{
+    internal AstraCheckBox()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        FlatStyle = FlatStyle.Flat;
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.Clear(Astra.Backdrop(Parent)); e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        float scale=DeviceDpi/96f, size=15*scale, left=2*scale, top=(Height-size)/2;
+        using var path=Astra.Round(new RectangleF(left,top,size,size),3*scale);
+        using var fill=new SolidBrush(Checked ? (Enabled ? Astra.Accent : Astra.Border) : Astra.Input);
+        using var pen=new Pen(Focused ? Astra.Accent : Astra.Muted,Math.Max(1,scale));
+        e.Graphics.FillPath(fill,path); e.Graphics.DrawPath(pen,path);
+        if (Checked)
+        {
+            using var mark=new Pen(Enabled ? Astra.Background : Astra.Muted,1.8f*scale) { StartCap=LineCap.Round, EndCap=LineCap.Round };
+            e.Graphics.DrawLines(mark,[new PointF(left+3*scale,top+8*scale),new PointF(left+6*scale,top+11*scale),new PointF(left+12*scale,top+4*scale)]);
+        }
+        var text=new Rectangle((int)(25*scale),0,Math.Max(1,Width-(int)(27*scale)),Height);
+        TextRenderer.DrawText(e.Graphics,Text,Font,text,Enabled ? Astra.Text : Astra.Muted,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping | TextFormatFlags.PreserveGraphicsTranslateTransform);
+    }
 }
 
 internal class AstraPanel : Panel
@@ -95,7 +124,7 @@ internal class AstraPanel : Panel
     }
 }
 
-internal enum ButtonKind { Primary, Secondary, Quiet, Navigation, Caption }
+internal enum ButtonKind { Primary, Secondary, Quiet, Navigation, Caption, Tinted }
 internal enum NavigationIcon { None, Overview, Settings, Journal, Applications, Pets, Accounts }
 
 internal sealed class AstraButton : Control, IButtonControl
@@ -108,7 +137,48 @@ internal sealed class AstraButton : Control, IButtonControl
     public bool Selected
     {
         get => selected;
-        set { if (selected == value) return; selected = value; Invalidate(); }
+        set { if (selected == value) return; selected = value; Animate(); }
+    }
+    private System.Windows.Forms.Timer? motion;
+    private long started;
+    private (float hover, float press, float active) from, current, target;
+    private void Animate()
+    {
+        if (IsDisposed || Disposing) return;
+        target = (Enabled && hovered ? 1f : 0f, Enabled && pressed ? 1f : 0f, selected ? 1f : 0f);
+        if (!Visible || !IsHandleCreated || !Enabled || !AstraTransitions.AnimationsEnabled() || current == target)
+        {
+            motion?.Stop();
+            current = target;
+            Invalidate();
+            return;
+        }
+        from = current;
+        started = Environment.TickCount64;
+        if (motion is null)
+        {
+            motion = new System.Windows.Forms.Timer { Interval = 15 };
+            motion.Tick += (_, _) =>
+            {
+                long time = Environment.TickCount64 - started;
+                float Tween(float a, float b, int ms) => a + (b-a) * (float)AstraTransitions.Ease((double)time / ms);
+                current = (Tween(from.hover,target.hover,145), Tween(from.press,target.press,pressed ? 75 : 150),
+                    Tween(from.active,target.active,190));
+                if (time >= 190 || current == target) { current = target; motion.Stop(); }
+                Invalidate();
+            };
+        }
+        motion.Start();
+    }
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { motion?.Dispose(); motion = null; }
+        base.Dispose(disposing);
+    }
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        if (!Visible) { hovered = pressed = false; Animate(); }
+        base.OnVisibleChanged(e);
     }
     private bool selected;
     private bool hovered;
@@ -136,31 +206,31 @@ internal sealed class AstraButton : Control, IButtonControl
         base.OnClick(e);
         if (DialogResult != DialogResult.None && FindForm() is { } form) form.DialogResult = DialogResult;
     }
-    protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { Focus(); pressed = true; Invalidate(); } base.OnMouseDown(e); }
-    protected override void OnMouseUp(MouseEventArgs e) { pressed = false; Invalidate(); base.OnMouseUp(e); }
-    protected override void OnMouseCaptureChanged(EventArgs e) { pressed = false; Invalidate(); base.OnMouseCaptureChanged(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { Focus(); pressed = true; Animate(); } base.OnMouseDown(e); }
+    protected override void OnMouseUp(MouseEventArgs e) { pressed = false; Animate(); base.OnMouseUp(e); }
+    protected override void OnMouseCaptureChanged(EventArgs e) { pressed = false; Animate(); base.OnMouseCaptureChanged(e); }
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
-    protected override void OnLostFocus(EventArgs e) { pressed = false; Invalidate(); base.OnLostFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { pressed = false; Animate(); base.OnLostFocus(e); }
     protected override bool IsInputKey(Keys keyData) => keyData is Keys.Space or Keys.Enter || base.IsInputKey(keyData);
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (e.KeyCode is Keys.Space or Keys.Enter) { pressed = true; Invalidate(); e.Handled = true; e.SuppressKeyPress = true; }
+        if (e.KeyCode is Keys.Space or Keys.Enter) { pressed = true; Animate(); e.Handled = true; e.SuppressKeyPress = true; }
         base.OnKeyDown(e);
     }
     protected override void OnKeyUp(KeyEventArgs e)
     {
         if (e.KeyCode is Keys.Space or Keys.Enter)
         {
-            bool click = pressed; pressed = false; Invalidate();
+            bool click = pressed; pressed = false; Animate();
             if (click) PerformClick();
             e.Handled = true;
         }
         base.OnKeyUp(e);
     }
 
-    protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
-    protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+    protected override void OnMouseEnter(EventArgs e) { hovered = true; Animate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hovered = false; Animate(); base.OnMouseLeave(e); }
+    protected override void OnEnabledChanged(EventArgs e) { if (!Enabled) pressed = hovered = false; Animate(); base.OnEnabledChanged(e); }
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         using var fill = new SolidBrush(Astra.Backdrop(Parent));
@@ -171,26 +241,49 @@ internal sealed class AstraButton : Control, IButtonControl
         var g = e.Graphics;
         using (var backdrop = new SolidBrush(Astra.Backdrop(Parent))) g.FillRectangle(backdrop, ClientRectangle);
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (Width < 5 || Height < 5) return;
+        float dpi = DeviceDpi / 96f;
+        var (hot, down, active) = current;
+        Color bg = Astra.Backdrop(Parent);
         Color fill = Kind switch
         {
-            ButtonKind.Primary => Enabled ? (hovered ? Color.FromArgb(213, 201, 255) : Astra.Accent) : Color.FromArgb(73, 67, 93),
-            ButtonKind.Navigation => Selected ? Astra.AccentTint : hovered ? Astra.Input : Color.Transparent,
-            ButtonKind.Quiet or ButtonKind.Caption => hovered ? Astra.Input : Color.Transparent,
-            _ => hovered ? Color.FromArgb(47, 48, 60) : Astra.Input
+            ButtonKind.Primary => Enabled ? Astra.Mix(Astra.Accent, Color.White, .23 * hot) : Astra.Border,
+            ButtonKind.Tinted => Astra.Mix(Astra.AccentTint, Astra.Accent, .15 * hot),
+            ButtonKind.Navigation => Astra.Mix(Astra.Mix(bg, Astra.Input, hot), Astra.AccentTint, active),
+            ButtonKind.Quiet or ButtonKind.Caption => Astra.Mix(bg, Astra.Accent, .11 * hot),
+            _ => Astra.Mix(Astra.Input, Astra.Accent, .105 * hot)
         };
-        Color ink = !Enabled ? Astra.Muted : Kind == ButtonKind.Primary ? Color.FromArgb(30, 24, 47)
-            : Kind == ButtonKind.Navigation && Selected ? Astra.Accent : Astra.Text;
-        if (Kind == ButtonKind.Caption && Text == "×" && hovered) { fill = Color.FromArgb(162, 58, 73); ink = Color.White; }
-        if (pressed && Enabled && fill.A != 0) fill = ControlPaint.Dark(fill, .08f);
-        using var path = Astra.Round(new RectangleF(.5f, .5f, Width - 1, Height - 1), (Kind == ButtonKind.Caption ? 5 : 10) * DeviceDpi / 96f);
-        using var brush = new SolidBrush(fill);
-        g.FillPath(brush, path);
-        if (Kind == ButtonKind.Secondary || Focused)
+        Color ink = !Enabled ? Astra.Muted : Kind switch
         {
-            using var pen = new Pen(Focused ? Astra.Accent : Astra.Border);
+            ButtonKind.Primary => Color.FromArgb(25, 22, 38),
+            ButtonKind.Navigation => Astra.Mix(Astra.Mix(Astra.Text, Astra.Muted, .28 * (1-hot)), Astra.Accent, active),
+            ButtonKind.Tinted => Astra.Accent,
+            _ => Astra.Text
+        };
+        if (Kind == ButtonKind.Caption && Text == "×") fill = Astra.Mix(bg, Color.FromArgb(172, 53, 78), hot);
+        fill = Astra.Mix(fill, Astra.Background, .16 * down);
+        float inset = Math.Min(Math.Min(Width, Height) / 5f, 1.4f * dpi * down);
+        float cornerRadius = (Kind == ButtonKind.Caption ? 7 : Kind == ButtonKind.Navigation ? 13 : 11) * dpi;
+        var rect = new RectangleF(.5f+inset, .5f+inset, Width-1-2*inset, Height-1-2*inset);
+        using var path = Astra.Round(rect, cornerRadius);
+        using Brush brush = Kind == ButtonKind.Primary && Enabled
+            ? new LinearGradientBrush(rect, Astra.Mix(fill, Color.White, .08), Astra.Mix(fill, Astra.AccentTint, .08), 90f)
+            : new SolidBrush(fill);
+        g.FillPath(brush, path);
+        bool focusRing = Focused && ShowFocusCues;
+        if (Kind == ButtonKind.Secondary || focusRing)
+        {
+            using var pen = new Pen(focusRing ? Astra.Accent : Astra.Mix(Astra.Border, Astra.Accent, .50*hot), Math.Max(1,dpi));
             g.DrawPath(pen, path);
         }
+        if (Kind == ButtonKind.Navigation && active > 0)
+        {
+            using var rail = new Pen(Astra.Mix(fill,Astra.Accent,active), 3*dpi) { StartCap=LineCap.Round, EndCap=LineCap.Round };
+            float half = Height * .19f * active;
+            g.DrawLine(rail, 5*dpi, Height/2f-half, 5*dpi, Height/2f+half);
+        }
         var bounds = ClientRectangle;
+        bounds.Offset(0,(int)Math.Round(down*dpi));
         var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix
             | TextFormatFlags.PreserveGraphicsClipping | TextFormatFlags.PreserveGraphicsTranslateTransform;
         if (Kind == ButtonKind.Caption)
@@ -205,20 +298,20 @@ internal sealed class AstraButton : Control, IButtonControl
         if (Kind == ButtonKind.Navigation)
         {
             float scale = DeviceDpi / 96f;
-            DrawNavigationIcon(g, ink, scale);
-            bounds = new Rectangle((int)(46 * scale), 0, Width - (int)(50 * scale), Height);
+            DrawNavigationIcon(g, ink, scale, fill);
+            bounds = new Rectangle((int)((46 + hot*2) * scale), bounds.Y, Math.Max(1,Width - (int)(52 * scale)), Height);
             flags |= TextFormatFlags.Left;
         }
         else flags |= TextFormatFlags.HorizontalCenter;
         TextRenderer.DrawText(g, Text, Font, bounds, ink, flags);
     }
 
-    private void DrawNavigationIcon(Graphics g, Color color, float scale)
+    private void DrawNavigationIcon(Graphics g, Color color, float scale, Color fill)
     {
         var saved = g.Save();
         try
         {
-        g.TranslateTransform(17 * scale, Height / 2f - 8 * scale);
+        g.TranslateTransform((17 + current.hover*2) * scale, Height / 2f - 8 * scale + current.press*scale);
         g.ScaleTransform(scale, scale);
         using var pen = new Pen(color, 1.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
         if (Icon == NavigationIcon.Overview)
@@ -229,7 +322,7 @@ internal sealed class AstraButton : Control, IButtonControl
         else if (Icon == NavigationIcon.Settings)
         {
             g.DrawLine(pen, 0, 3, 16, 3); g.DrawLine(pen, 0, 12, 16, 12);
-            using var brush = new SolidBrush(Astra.Sidebar);
+            using var brush = new SolidBrush(fill);
             g.FillEllipse(brush, 3, 0, 6, 6); g.DrawEllipse(pen, 3, 0, 6, 6);
             g.FillEllipse(brush, 9, 9, 6, 6); g.DrawEllipse(pen, 9, 9, 6, 6);
         }
@@ -411,8 +504,10 @@ internal sealed class AstraStatusCard : Control
         int pad = (int)(22 * scale);
         using var path = Astra.Round(new RectangleF(.5f, .5f, Width - 1, Height - 1), 14 * scale);
         using var fill = new SolidBrush(Fill);
-        using var border = new Pen(Active ? Color.FromArgb(66, 86, 79) : Astra.Border);
+        using var border = new Pen(Active ? Astra.Mix(Fill,Astra.Green,.38) : Astra.Border);
         g.FillPath(fill, path); g.DrawPath(border, path);
+        using var halo = new SolidBrush(Color.FromArgb(Active ? 36 : 20, Active ? Astra.Green : Astra.Muted));
+        g.FillEllipse(halo, pad-4*scale, 21*scale, 15*scale, 15*scale);
         using var dot = new SolidBrush(Active ? Astra.Green : Astra.Muted);
         g.FillEllipse(dot, pad, 25 * scale, 7 * scale, 7 * scale);
         using var heading = new Font("Segoe UI", 10, FontStyle.Regular);

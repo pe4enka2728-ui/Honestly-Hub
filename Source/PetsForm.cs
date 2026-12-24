@@ -346,6 +346,14 @@ public sealed class PetsForm : Form
         content.Controls.Add(settingsCard);
         y += settingsCard.Height + D(16);
 
+        var fortniteCard = new FortniteCounterSettingsCard
+        {
+            Location = new Point(0, y),
+            Size = new Size(cardWidth, D(330))
+        };
+        content.Controls.Add(fortniteCard);
+        y += fortniteCard.Height + D(16);
+
         // 4. AGENTS CARD
         var agentsCard = new AstraPanel
         {

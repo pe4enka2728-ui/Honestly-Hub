@@ -96,7 +96,7 @@ internal static class AppWindows
         }
         return true;
     }
-    internal static void Launch(string path)
+    internal static void Launch(string path, string arguments = "")
     {
         path = AppShortcutStore.Normalize(path);
         if (!File.Exists(path)) throw new FileNotFoundException("Файл приложения не найден.", path);
@@ -112,7 +112,7 @@ internal static class AppWindows
             if (desktop is null) throw new InvalidOperationException("Не удалось обратиться к оболочке Windows.");
             document = ((dynamic)desktop).Document;
             shell = ((dynamic)document).Application;
-            ((dynamic)shell).ShellExecute(path, "", Path.GetDirectoryName(path)!, "open", 1);
+            ((dynamic)shell).ShellExecute(path, arguments, Path.GetDirectoryName(path)!, "open", 1);
         }
         finally
         {

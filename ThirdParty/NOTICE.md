@@ -73,3 +73,5 @@ SOFTWARE.
 The character packs in packs/ (artwork) are not covered by this licence:
 all rights reserved by ThatLev unless a pack says otherwise.
 ```
+
+Platform icons: Simple Icons (CC0), see LICENSE-SimpleIcons.md. The marks belong to their respective owners. WebView2 SDK: LICENSE-WebView2.txt.

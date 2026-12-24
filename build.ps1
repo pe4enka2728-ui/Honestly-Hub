@@ -7,7 +7,7 @@ $projectFile = Join-Path $PSScriptRoot 'Source\HonestlyTUN.csproj'
 $testProject = Join-Path $PSScriptRoot 'Source\Tests\SwitchTests.csproj'
 $appFolder = Join-Path $PSScriptRoot 'App'
 $buildFolder = Join-Path $PSScriptRoot '.build'
-dotnet publish $projectFile -c Release --self-contained false --artifacts-path $buildFolder -o $appFolder --nologo
+dotnet publish $projectFile -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false --artifacts-path $buildFolder -o $appFolder --nologo
 if ($LASTEXITCODE -ne 0) { throw 'Application build failed.' }
 $thatPetSource = Join-Path $PSScriptRoot 'Source\Assets\ThatPet'
 $thatPetApp = Join-Path $appFolder 'ThatPet'
@@ -23,8 +23,8 @@ if ($RunChecks) {
     if ($LASTEXITCODE -ne 0) { throw 'Intro frame decoding checks failed.' }
     dotnet run --project (Join-Path $PSScriptRoot 'Source\MediaTests\MediaTests.csproj') -c Release --artifacts-path (Join-Path $buildFolder 'media-tests')
     if ($LASTEXITCODE -ne 0) { throw 'Audio spectrum checks failed.' }
-    dotnet run --project (Join-Path $PSScriptRoot 'Source\EpicTests\EpicTests.csproj') -c Release --artifacts-path (Join-Path $buildFolder 'epic-tests')
-    if ($LASTEXITCODE -ne 0) { throw 'Epic profile transaction checks failed.' }
+    dotnet run --project (Join-Path $PSScriptRoot 'Source\PetCounterTests\PetCounterTests.csproj') -c Release --artifacts-path (Join-Path $buildFolder 'epic-tests')
+    if ($LASTEXITCODE -ne 0) { throw 'Pet counter checks failed.' }
 }
 Write-Output "Ready: $appFolder\HonestlyTUN.exe"
 

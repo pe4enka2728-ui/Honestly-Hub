@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -33,7 +33,7 @@ public static class ThatPetService
         Path.Combine(AppContext.BaseDirectory, "..", "Source", "Assets", "ThatPet"),
         Path.Combine(Path.GetDirectoryName(typeof(ThatPetService).Assembly.Location) ?? "", "ThatPet"),
         Path.Combine(Path.GetDirectoryName(typeof(ThatPetService).Assembly.Location) ?? "", "..", "Source", "Assets", "ThatPet"),
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "ThatPet")
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "ThatPet"),
     ];
 
     public static readonly Dictionary<string, string> LockedToUnlocked = new(StringComparer.OrdinalIgnoreCase)

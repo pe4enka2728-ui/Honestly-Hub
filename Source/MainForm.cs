@@ -48,10 +48,9 @@ public sealed class MainForm : Form
     private RuntimeStatus? runtime;
     private bool Embedded => settings.VpnMode == "embedded";
     private bool closingAfterDisconnect;
-    private bool closingAfterEpicSave;
     private bool switchingClient;
     private readonly SpotifyPanel music = new() { Dock = DockStyle.Fill };
-    private readonly EpicAccountsPage accounts = new();
+    private readonly AccountsPage accounts = new();
     private ApplicationsForm? applications;
     private PetsForm? pets;
 
@@ -84,7 +83,7 @@ public sealed class MainForm : Form
         Controls.Add(shell);
         Controls.Add(new AstraTitleBar(this));
         AddPage("overview", BuildOverview());
-        AddPage("settings", BuildSettings());
+        AddPage("settings", BuildGeneralSettings());
         AddPage("journal", BuildJournal());
         AddPage("accounts", accounts);
         ShowPage("overview");
@@ -121,6 +120,7 @@ public sealed class MainForm : Form
         {
             string introNotice = StartupVideoForm.ShowIntro(this);
             music.Start();
+            FortnitePetCounter.Shared.Start();
             if (introNotice.Length > 0) AppendLog(introNotice);
             if (settingsError is not null)
                 AppendLog("Не удалось прочитать settings.json: " + settingsError + ". Загружены стандартные пути.");
@@ -131,17 +131,8 @@ public sealed class MainForm : Form
         };
         FormClosing += async (_, e) =>
         {
-            if (accounts.IsBusy) { e.Cancel = true; AppendLog("Дождитесь завершения операции с аккаунтами Epic перед закрытием."); return; }
             if (closingAfterDisconnect) return;
             if (busy) { e.Cancel = true; AppendLog("Дождитесь завершения операции перед закрытием."); return; }
-            if (!closingAfterEpicSave)
-            {
-                e.Cancel = true;
-                busy = true; SetActionsEnabled(false);
-                try { await accounts.FlushSessionBeforeCloseAsync(); closingAfterEpicSave = true; }
-                finally { busy = false; if (closingAfterEpicSave) Close(); else SetActionsEnabled(true); }
-                return;
-            }
             if (!EmbeddedVpnHost.Shared.HasSession) return;
             e.Cancel = true; busy = true; SetActionsEnabled(false);
             AppendLog("Отключаем встроенный VPN перед закрытием…");
@@ -169,7 +160,7 @@ public sealed class MainForm : Form
         var wordmarkSuffix = Astra.Label("TUN", 10, Astra.Accent, FontStyle.Bold);
         wordmarkSuffix.Location = new Point(47, 30);
         brand.Controls.Add(wordmarkSuffix);
-        var description = Astra.Label("Ваш маршрут", 9, Astra.Muted);
+        var description = Astra.Label("НАВИГАЦИЯ", 8, Astra.Muted, FontStyle.Bold);
         description.Location = new Point(8, 62);
         brand.Controls.Add(description);
         layout.Controls.Add(brand, 0, 0);
@@ -285,6 +276,11 @@ public sealed class MainForm : Form
         return new AstraScrollHost(page, Astra.Background) { Visible = false };
     }
 
+    private Panel BuildGeneralSettings()
+    {
+        return new AstraGeneralSettings(BuildSettings()) { Visible = false };
+    }
+
     private Panel BuildSettings()
     {
         var page = NewPage();
@@ -391,9 +387,13 @@ public sealed class MainForm : Form
     private void AddPage(string name, Panel page) { pages.Add(name, page); content.Controls.Add(page); }
     private void ShowPage(string name)
     {
-        foreach (var page in pages) page.Value.Visible = page.Key == name;
+        if (navigation.TryGetValue(name, out var active) && active.Selected) return;
+        AstraTransitions.Change(content, () =>
+        {
+            foreach (var page in pages) page.Value.Visible = page.Key == name;
+            pages[name].BringToFront();
+        });
         foreach (var button in navigation) { button.Value.Selected = button.Key == name; button.Value.Invalidate(); }
-        pages[name].BringToFront();
     }
     private void BrowseIncy(object? sender, EventArgs e)
     {
@@ -856,7 +856,7 @@ public sealed class MainForm : Form
     }
     protected override void Dispose(bool disposing)
     {
-        if (disposing) refresh.Dispose();
+        if (disposing) { refresh.Dispose(); FortnitePetCounter.Shared.Dispose(); }
         base.Dispose(disposing);
     }
 }

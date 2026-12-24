@@ -6,8 +6,10 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
+        AstraThemes.Load();
         Application.ApplicationExit += (_, _) => IncyScreenControl.Shutdown();
         Application.ApplicationExit += (_, _) => EmbeddedVpnHost.Shared.Dispose();
+        Application.ApplicationExit += (_, _) => FortnitePetCounter.Shared.Dispose();
         using var mutex = new Mutex(true, @"Local\VpnZapretSwitch", out bool firstInstance);
         if (!firstInstance)
         {

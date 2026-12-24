@@ -48,11 +48,14 @@ internal sealed class AstraScrollBar : Control
         e.Graphics.Clear(BackColor); e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         var thumb = Thumb;
         using var track = new SolidBrush(Astra.Input);
-        using var path = Astra.Round(Track, Math.Max(1, Track.Width / 2f));
+        int inset = Math.Max(0, (Track.Width - Math.Max(4, 6 * DeviceDpi / 96)) / 2);
+        var lane = Rectangle.Inflate(Track, -inset, 0);
+        using var path = Astra.Round(lane, lane.Width / 2f);
         e.Graphics.FillPath(track, path);
         if (Enabled)
         {
-            using var brush = new SolidBrush(dragging || hover ? Astra.Accent : Color.FromArgb(100, 94, 126));
+            using var brush = new SolidBrush(dragging || hover ? Astra.Accent : Astra.Mix(Astra.Input, Astra.Accent, .56));
+            if (!dragging && !hover) thumb.Inflate(-inset, 0);
             using var shape = Astra.Round(thumb, Math.Max(1, thumb.Width / 2f));
             e.Graphics.FillPath(brush, shape);
         }
@@ -153,11 +156,14 @@ internal sealed class AstraHorizontalScrollBar : Control
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         var thumb = Thumb;
         using var trackBrush = new SolidBrush(Astra.Input);
-        using var path = Astra.Round(Track, Math.Max(1, Track.Height / 2f));
+        int inset = Math.Max(0, (Track.Height - Math.Max(4, 6 * DeviceDpi / 96)) / 2);
+        var lane = Rectangle.Inflate(Track, 0, -inset);
+        using var path = Astra.Round(lane, lane.Height / 2f);
         e.Graphics.FillPath(trackBrush, path);
         if (Enabled)
         {
-            using var brush = new SolidBrush(dragging || hover ? Astra.Accent : Color.FromArgb(100, 94, 126));
+            using var brush = new SolidBrush(dragging || hover ? Astra.Accent : Astra.Mix(Astra.Input, Astra.Accent, .56));
+            if (!dragging && !hover) thumb.Inflate(0, -inset);
             using var shape = Astra.Round(thumb, Math.Max(1, thumb.Height / 2f));
             e.Graphics.FillPath(brush, shape);
         }
@@ -412,6 +418,8 @@ internal sealed class AstraScrollHost : Panel
         StartAnimation(); return true;
     }
     internal void StopMotion() { animation.Stop(); motion.Snap(motion.Position); ApplyPosition(); }
+    internal double ScrollOffset => motion.Position;
+    internal void RestoreScroll(double offset) { animation.Stop(); RefreshExtent(); motion.Snap(offset); ApplyPosition(); }
     private int NativeScrollWidth()
     {
         try { return GetSystemMetricsForDpi(2, (uint)DeviceDpi); }
