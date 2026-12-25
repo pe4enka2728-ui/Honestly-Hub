@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace VpnZapretSwitch;
 
-internal sealed record QuotaWindow(string Title, double Remaining, DateTimeOffset? Reset);
+internal sealed record QuotaWindow(string Title, double Remaining, DateTimeOffset? Reset, bool FiveHours);
 internal sealed record CodexUsage(List<QuotaWindow> Windows, DateTimeOffset Checked, string? Error = null);
 
 internal static class CodexLimits
@@ -32,7 +32,7 @@ internal static class CodexLimits
                     _ when mins % 60 == 0 => $"{mins / 60} ч", _ => $"{mins} мин"
                 };
                 if (id is not ("" or "codex")) period = (Field(bucket,"limitName") ?? id) + " · " + period;
-                windows.Add(new(period, Math.Max(0,100-used), reset));
+                windows.Add(new(period, Math.Max(0,100-used), reset, mins == 300 && id is "" or "codex"));
             }
         }
         if (result.TryGetProperty("rateLimitsByLimitId",out var buckets) && buckets.ValueKind == JsonValueKind.Object)

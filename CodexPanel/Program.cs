@@ -59,6 +59,7 @@ internal sealed partial class CodexAccountsPage : Panel
             await LoadRows(row,true);
         },ButtonKind.Primary));
         actions.Controls.Add(Button("Обновить лимиты",172,()=>LoadRows()));
+        actions.Controls.Add(Button("Запустить 5 ч",150,StartWindows,ButtonKind.Tinted));
         actions.Controls.Add(Button("Путь к CLI",112,()=>Choose(false),ButtonKind.Quiet));
         actions.Controls.Add(Button("Путь к клиенту",149,()=>Choose(true),ButtonKind.Quiet));
         cancel=new AstraButton {Text="Отмена",Height=36,Width=102,Visible=false};
@@ -140,9 +141,22 @@ internal sealed partial class CodexAccountsPage : Panel
         Arrange();
         return row;
     }
-    private async Task LoadRows(Row? only=null,bool login=false)
+    private Task StartWindows()
+    {
+        var consent = MessageBox.Show(this,
+            $"Проверить все профили ({rows.Count}) и отправить по одному запросу «Ответь OK» через Codex CLI для каждого свободного окна 5 ч?\n\n" +
+            "Запрос расходует лимиты и может использовать платные кредиты. Активные окна и профили без данных будут пропущены. Отмена остановит очередь.",
+            "Запуск пятичасовых окон", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+        return consent == DialogResult.Yes ? LoadRows(startWindows:true) : Task.CompletedTask;
+    }
+
+    private static QuotaWindow? FiveHours(Snapshot snap) => snap.Usage.Windows.FirstOrDefault(w=>w.FiveHours);
+
+    private async Task LoadRows(Row? only=null,bool login=false,bool startWindows=false)
     {
         if(active!=null || IsDisposed) return;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int sent = 0, confirmed = 0, skipped = 0, failed = 0;
         using var request=CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
         active=request;
         cancel.Visible=true;
@@ -161,9 +175,47 @@ internal sealed partial class CodexAccountsPage : Panel
                 {
                     var snap=await CodexClient.Read(row.Profile,login,request.Token);
                     if(IsDisposed) return;
+                    string status = "";
+                    if (startWindows)
+                    {
+                        var before = FiveHours(snap);
+                        if (string.IsNullOrWhiteSpace(snap.Email) || before == null || snap.Usage.Error != null)
+                            status = "Нет данных для запуска";
+                        else if (before.Remaining < 100 && before.Reset > DateTimeOffset.Now)
+                            status = "Окно уже активно";
+                        else if (before.Remaining < 100 && before.Reset == null)
+                            status = "Неизвестно время сброса";
+                        else if (snap.Usage.Windows.Any(w => w.Remaining <= 0 && w.Reset > DateTimeOffset.Now))
+                            status = "Лимит исчерпан";
+                        else if (!seen.Add(snap.Email))
+                            status = "Повтор профиля";
+                        if (status.Length > 0) skipped++;
+                        else
+                        {
+                            Notice($"Запрос для {snap.Email} · профиль {rows.IndexOf(row)+1} из {rows.Count}");
+                            await CodexClient.StartWindow(row.Profile,request.Token);
+                            sent++;
+                            status = "Запрос выполнен, запуск пока не подтверждён";
+                            for (int attempt=0; attempt<2; attempt++)
+                            {
+                                await Task.Delay(attempt==0 ? 1500 : 3500,request.Token);
+                                snap=await CodexClient.Read(row.Profile,false,request.Token);
+                                if (IsDisposed) return;
+                                var after=FiveHours(snap);
+                                if (after is { Reset: { } reset } && reset > DateTimeOffset.Now &&
+                                    (after.Remaining < 100 || reset != before!.Reset))
+                                {
+                                    status = "Окно активно";
+                                    confirmed++;
+                                    break;
+                                }
+                            }
+                        }
+                    }
                     string kind=row.Profile.Id=="default"?"Основной":"Отдельный";
                     row.Name.Text=snap.Email??kind+" профиль";
                     row.Detail.Text=kind+" профиль"+(snap.Plan==null?"":"   ·   "+snap.Plan);
+                    if (status.Length>0) row.Detail.Text+="   ·   "+status;
                     row.Meter.Data=snap.Usage;
                     if(login) Notice(snap.Email==null?"Вход не подтверждён.":"Вход выполнен. Для запуска нажмите «Переключить».");
                 }
@@ -172,6 +224,7 @@ internal sealed partial class CodexAccountsPage : Panel
                     if(IsDisposed) return;
                     row.Meter.Data=(row.Meter.Data??new([],DateTimeOffset.Now)) with {Error=Explain(e)};
                     if(login)Notice(Explain(e));
+                    if(startWindows) failed++;
                 }
                 finally{if(!IsDisposed){row.Meter.Loading=false;row.Meter.Invalidate();Arrange();}}
             }
@@ -183,6 +236,8 @@ internal sealed partial class CodexAccountsPage : Panel
             if(!IsDisposed)
             {
                 cancel.Visible=false;
+                if(startWindows) Notice((request.IsCancellationRequested ? "Остановлено. " : "") +
+                    $"Выполнено запросов {sent} · подтверждено окон {confirmed} · пропущено {skipped} · ошибок {failed}");
                 foreach(Control b in actions.Controls)b.Enabled=true;
                 foreach(var r in rows)r.Buttons.Enabled=true;
                 Arrange();

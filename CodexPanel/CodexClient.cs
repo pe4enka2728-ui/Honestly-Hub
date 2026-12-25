@@ -78,6 +78,44 @@ internal static class CodexClient
         using var child=Process.Start(StartInfo(p,desktop)) ?? throw new IOException();
     }
 
+    internal static async Task StartWindow(Profile profile, CancellationToken stop)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        timeout.CancelAfter(TimeSpan.FromSeconds(75));
+        string folder = Directory.CreateTempSubdirectory("HonestlyCodex-").FullName;
+        try
+        {
+            var start = StartInfo(profile, Cli());
+            start.WorkingDirectory = folder;
+            start.CreateNoWindow = true;
+            start.RedirectStandardInput = start.RedirectStandardOutput = start.RedirectStandardError = true;
+            foreach (var key in new[] { "OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL" })
+                start.Environment.Remove(key);
+            foreach (var arg in new[] { "exec", "--ephemeral", "--skip-git-repo-check",
+                "--ignore-user-config", "--sandbox", "read-only", "-c", "model_reasoning_effort=\"low\"",
+                "Reply with OK only. Do not use any tools." })
+                start.ArgumentList.Add(arg);
+            using var child = Process.Start(start) ?? throw new IOException();
+            try
+            {
+                child.StandardInput.Close();
+                child.BeginOutputReadLine();
+                child.BeginErrorReadLine();
+                await child.WaitForExitAsync(timeout.Token);
+                if (child.ExitCode != 0) throw new ApplicationException("CLI не подтвердил запрос. Проверьте лимиты.");
+            }
+            finally
+            {
+                if (!child.HasExited) child.Kill(entireProcessTree: true);
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(folder, recursive:false); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
     internal static async Task<Snapshot> Read(Profile p, bool login, CancellationToken stop)
     {
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -114,7 +152,7 @@ internal static class CodexClient
                     return root.GetProperty("result").Clone();
                 }
             }
-            await Send(new {id=1,method="initialize",@params=new {clientInfo=new {name="honestly_tun",title="Honestly TUN",version="2.8.6"}}});
+            await Send(new {id=1,method="initialize",@params=new {clientInfo=new {name="honestly_tun",title="Honestly TUN",version="2.8.7"}}});
             await Wait(1);
             await Send(new {method="initialized"});
             if(login)

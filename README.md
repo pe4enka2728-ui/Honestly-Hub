@@ -1,8 +1,14 @@
-# Honestly TUN 2.8.6
+# Honestly TUN 2.8.7
 
 <img src="Design/icon-circle-v2.png" width="84" alt="Honestly TUN">
 
-[Скачать для Windows x64](https://github.com/pe4enka2728-ui/Honestly-Hub/releases/download/v2.8.6/HonestlyTUN-2.8.6-windows-x64.zip) · [Релиз и SHA-256](https://github.com/pe4enka2728-ui/Honestly-Hub/releases/tag/v2.8.6)
+[Скачать для Windows x64](https://github.com/pe4enka2728-ui/Honestly-Hub/releases/download/v2.8.7/HonestlyTUN-2.8.7-windows-x64.zip) · [Релиз и SHA-256](https://github.com/pe4enka2728-ui/Honestly-Hub/releases/tag/v2.8.7)
+
+## Запуск окна Codex
+
+В App\HonestlyCodex.exe нажмите «Запустить 5 ч» и подтвердите расход. Панель проверит профили и отправит короткое задание через Codex CLI по одному разу для каждого подходящего адреса. Окно запускается по правилам тарифа. Запрос может расходовать недельный лимит и платные кредиты. Обновление лимитов по таймеру только считывает данные.
+
+Панель пропускает активные окна с видимым расходом. При округлении до 100% возможен повторный расход. Профили с одинаковым адресом считаются одним аккаунтом. Срок сброса появляется после ответа Codex. «Отмена» останавливает очередь. Отправленные запросы могут учитываться в расходе.
 
 ## Первый запуск
 
