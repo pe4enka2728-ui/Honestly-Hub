@@ -50,6 +50,22 @@ internal static class CodexClient
         return info;
     }
 
+    internal static void OpenCli(Profile profile, string projectFolder)
+    {
+        if (!Directory.Exists(projectFolder))
+            throw new ApplicationException("Папка проекта недоступна. Выберите другую папку.");
+
+        var start = StartInfo(profile, Cli());
+        start.WorkingDirectory = projectFolder;
+        start.CreateNoWindow = false;
+        // Keep the selected ChatGPT login independent of API keys inherited from the desktop.
+        foreach (string key in new[] { "OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL" })
+            start.Environment.Remove(key);
+        start.ArgumentList.Add("--cd");
+        start.ArgumentList.Add(projectFolder);
+        using var session = Process.Start(start) ?? throw new IOException("Не удалось открыть терминал Codex.");
+    }
+
     internal static void Open(Profile p)
     {
         var packages = new Windows.Management.Deployment.PackageManager();
@@ -116,7 +132,7 @@ internal static class CodexClient
         }
     }
 
-    internal static async Task<Snapshot> Read(Profile p, bool login, CancellationToken stop)
+    internal static async Task<Snapshot> Read(Profile p, bool login, CancellationToken stop, bool identityOnly = false)
     {
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(stop);
         deadline.CancelAfter(TimeSpan.FromSeconds(login ? 240 : 25));
@@ -152,7 +168,7 @@ internal static class CodexClient
                     return root.GetProperty("result").Clone();
                 }
             }
-            await Send(new {id=1,method="initialize",@params=new {clientInfo=new {name="honestly_tun",title="Honestly TUN",version="2.8.7"}}});
+            await Send(new {id=1,method="initialize",@params=new {clientInfo=new {name="honestly_tun",title="Honestly TUN",version="2.8.8"}}});
             await Wait(1);
             await Send(new {method="initialized"});
             if(login)
@@ -169,6 +185,7 @@ internal static class CodexClient
             var account=(await Wait(3)).GetProperty("account");
             if(Text(account,"type")!="chatgpt") return new(null,null,new([],DateTimeOffset.Now,"Войдите через ChatGPT"));
             string? email=Text(account,"email"), plan=Text(account,"planType");
+            if (identityOnly) return new(email,plan,new([],DateTimeOffset.Now));
             try
             {
                 await Send(new {id=4,method="account/rateLimits/read",@params=new {}});

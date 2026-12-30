@@ -30,22 +30,26 @@ internal sealed class AccountsPage : Panel
                 Anchor = AnchorStyles.Top | AnchorStyles.Right };
             if (name == "Codex")
             {
-                copy.Text = "К файлу";
-                copy.AccessibleName = "Показать HonestlyCodex.exe";
-                copy.Click += async (_, _) =>
+                card.Height = 156;
+                y += 56;
+                address.AutoSize = false;
+                address.SetBounds(20,51,card.Width-40,47);
+                address.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
+                address.Text = "Один запрос на свободный профиль CLI. Возможен расход платных кредитов.";
+                copy.Location = new Point(180,103);
+                copy.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+                var direct = new AstraButton { Location = new Point(20,103), Size = new Size(148,38), Kind = ButtonKind.Tinted };
+                CodexWindowButton.Attach(direct, address, Path.Combine(AppContext.BaseDirectory, "HonestlyCodex.exe"), () => card.Invalidate());
+                card.Controls.Add(direct);
+                copy.Text = "Профили";
+                copy.AccessibleName = "Профили Codex";
+                copy.Click += (_, _) =>
                 {
-                    try
+                    try { AppWindows.Launch(Path.Combine(AppContext.BaseDirectory, "HonestlyCodex.exe")); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+                        or System.Runtime.InteropServices.COMException or System.ComponentModel.Win32Exception)
                     {
-                        var folder = await Windows.Storage.StorageFolder.GetFolderFromPathAsync(AppContext.BaseDirectory);
-                        var file = await folder.GetFileAsync("HonestlyCodex.exe");
-                        var options = new Windows.System.FolderLauncherOptions();
-                        options.ItemsToSelect.Add(file);
-                        if (!await Windows.System.Launcher.LaunchFolderAsync(folder, options))
-                            throw new IOException();
-                    }
-                    catch (Exception)
-                    {
-                        MessageBox.Show(this, "Запустите App\\HonestlyCodex.exe без прав администратора.", "Codex");
+                        address.Text = "Откройте App\\HonestlyCodex.exe для входа.";
                     }
                 };
             }
@@ -55,7 +59,7 @@ internal sealed class AccountsPage : Panel
                 {
                     Clipboard.SetText(url);
                     foreach (var button in page.Controls.OfType<AstraPanel>().SelectMany(c => c.Controls.OfType<AstraButton>()))
-                        if (button.AccessibleName != "Показать HonestlyCodex.exe") button.Text = button == copy ? "Скопировано" : "Копировать";
+                        if (button.AccessibleName?.StartsWith("Копировать адрес ") == true) button.Text = button == copy ? "Скопировано" : "Копировать";
                 }
                 catch (System.Runtime.InteropServices.ExternalException) { copy.Text = "Повторить"; }
             };

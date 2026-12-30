@@ -5,19 +5,50 @@ namespace VpnZapretSwitch;
 internal static class Program
 {
     [STAThread]
-    static void Main()
+    static int Main(string[] args)
     {
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        int queueIndex = Array.IndexOf(args, "--usage-queue");
+        string? queue = null;
+        if (queueIndex >= 0)
+        {
+            if (args.Length != queueIndex+2 || !Guid.TryParseExact(args[queueIndex+1],"N",out var queueId)) return 5;
+            queue = queueId.ToString("N");
+        }
+        var launch = CliFromCard.Parse(args);
+        if (args.Contains("--open-cli") && launch is null) return 5;
         using var id=WindowsIdentity.GetCurrent();
         if(new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator))
         {
-            MessageBox.Show("Запустите HonestlyCodex.exe без прав администратора.","Honestly TUN");
-            return;
+            bool probe = args.Contains("--check-rights");
+            if (!args.Contains("--limited"))
+            {
+                try { return StandardLaunch.Start(probe, launch, queue); }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+                {
+                    if (!probe) MessageBox.Show("Не удалось запустить панель с обычными правами. " + ex.Message,"Honestly TUN");
+                    return 2;
+                }
+            }
+            if (!probe) MessageBox.Show("Windows сохранила права администратора при запуске панели.","Honestly TUN");
+            return 3;
         }
+        if (args.Contains("--check-rights"))
+        {
+            int index=Array.IndexOf(args,"--check-rights");
+            if (index+1 < args.Length && Guid.TryParseExact(args[index+1], "N", out var check) &&
+                (launch == null || launch.Key == check.ToString("N")) &&
+                args[index+1] is { } key &&
+                EventWaitHandle.TryOpenExisting(@"Local\HonestlyCodex.Check." + key, out var ready))
+                using (ready) ready.Set();
+            return 0;
+        }
+        if (queue != null) return UsageQueue.Run(queue).GetAwaiter().GetResult();
+        if (launch != null) return launch.Run();
         using var single=new Mutex(true,@"Local\HonestlyTUN.CodexProfiles",out bool first);
-        if(!first){ MessageBox.Show("Окно Codex уже открыто.","Honestly TUN"); return; }
+        if(!first){ MessageBox.Show("Окно Codex уже открыто.","Honestly TUN"); return 0; }
         AstraThemes.Load();
         using var form=new Form { Text="Codex · Honestly TUN", StartPosition=FormStartPosition.CenterScreen,
             BackColor=Astra.Background, ForeColor=Astra.Text, Font=new Font("Segoe UI",10),
@@ -27,6 +58,7 @@ internal static class Program
         form.Controls.Add(page);
         form.Shown+=(_,_)=>page.Start();
         Application.Run(form);
+        return 0;
     }
 }
 
@@ -179,16 +211,7 @@ internal sealed partial class CodexAccountsPage : Panel
                     if (startWindows)
                     {
                         var before = FiveHours(snap);
-                        if (string.IsNullOrWhiteSpace(snap.Email) || before == null || snap.Usage.Error != null)
-                            status = "Нет данных для запуска";
-                        else if (before.Remaining < 100 && before.Reset > DateTimeOffset.Now)
-                            status = "Окно уже активно";
-                        else if (before.Remaining < 100 && before.Reset == null)
-                            status = "Неизвестно время сброса";
-                        else if (snap.Usage.Windows.Any(w => w.Remaining <= 0 && w.Reset > DateTimeOffset.Now))
-                            status = "Лимит исчерпан";
-                        else if (!seen.Add(snap.Email))
-                            status = "Повтор профиля";
+                        status = UsageQueue.SkipReason(snap, seen, DateTimeOffset.Now);
                         if (status.Length > 0) skipped++;
                         else
                         {
